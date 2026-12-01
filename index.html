@@ -5,19 +5,25 @@
 <title>union-csi-driver Helm repository</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 46rem; margin: 4rem auto; padding: 0 1rem; line-height: 1.6; }
-  pre { background: #f4f4f4; padding: 1rem; overflow-x: auto; border-radius: 6px; }
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1f2328; --code-bg: #f4f4f4; --line: #ddd; --link: #0969da; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1117; --fg: #e6edf3; --code-bg: #161b22; --line: #30363d; --link: #58a6ff; }
+  }
+  body { background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; max-width: 46rem; margin: 4rem auto; padding: 0 1rem; line-height: 1.6; }
+  a { color: var(--link); }
+  h1 { margin: 0 0 1rem; }
+  h1 img { display: block; height: 4rem; width: auto; }
+  pre { background: var(--code-bg); padding: 1rem; overflow-x: auto; border-radius: 6px; }
   code { font-family: ui-monospace, monospace; }
   table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: .35rem .75rem .35rem 0; border-bottom: 1px solid #ddd; }
+  td code { overflow-wrap: anywhere; }
+  th, td { text-align: left; padding: .35rem .75rem .35rem 0; border-bottom: 1px solid var(--line); }
 </style>
 </head>
 <body>
 <h1>union-csi-driver</h1>
-<p>Helm chart repository for
-<a href="https://github.com/Ruakij/union-csi-driver">union-csi-driver</a>, a Kubernetes
-CSI driver that unions a pod's sibling volumes into one merged mount via overlayfs or
-mergerfs.</p>
+<p>Helm chart repository for <a href="https://github.com/Ruakij/union-csi-driver">union-csi-driver</a>, a Kubernetes CSI driver that
+unions a pod's sibling volumes into one merged mount via overlayfs or mergerfs.</p>
 
 <pre><code>helm repo add union-csi https://ruakij.github.io/union-csi-driver
 helm repo update
@@ -28,27 +34,19 @@ helm install mergerfs-csi union-csi/union-csi-driver --set backend=mergerfs</cod
 The index here lists stable releases only.</p>
 
 <h2>Releases</h2>
-<p id="releases">See <a href="https://github.com/Ruakij/union-csi-driver/releases">GitHub releases</a>.</p>
+<table>
+<tr><th>Chart</th><th>Image</th><th>Released</th></tr>
+<tr><td><a href="https://github.com/Ruakij/union-csi-driver/releases/tag/v0.3.4">0.3.4</a></td><td><code>ghcr.io/ruakij/union-csi-driver:0.3.4</code></td><td>2026-11-24</td></tr>
+<tr><td><a href="https://github.com/Ruakij/union-csi-driver/releases/tag/v0.3.3">0.3.3</a></td><td><code>ghcr.io/ruakij/union-csi-driver:0.3.3</code></td><td>2026-11-12</td></tr>
+<tr><td><a href="https://github.com/Ruakij/union-csi-driver/releases/tag/v0.3.2">0.3.2</a></td><td><code>ghcr.io/ruakij/union-csi-driver:0.3.2</code></td><td>2026-10-28</td></tr>
+<tr><td><a href="https://github.com/Ruakij/union-csi-driver/releases/tag/v0.3.1">0.3.1</a></td><td><code>ghcr.io/ruakij/union-csi-driver:0.3.1</code></td><td>2026-10-20</td></tr>
+<tr><td><a href="https://github.com/Ruakij/union-csi-driver/releases/tag/v0.3.0">0.3.0</a></td><td><code>ghcr.io/ruakij/union-csi-driver:0.3.0</code></td><td>2026-10-11</td></tr>
+<tr><td><a href="https://github.com/Ruakij/union-csi-driver/releases/tag/v0.2.1">0.2.1</a></td><td><code>ghcr.io/ruakij/union-csi-driver:0.2.1</code></td><td>2026-10-01</td></tr>
+<tr><td><a href="https://github.com/Ruakij/union-csi-driver/releases/tag/v0.2.0">0.2.0</a></td><td><code>ghcr.io/ruakij/union-csi-driver:0.2.0</code></td><td>2026-09-24</td></tr>
+<tr><td><a href="https://github.com/Ruakij/union-csi-driver/releases/tag/v0.1.0">0.1.0</a></td><td><code>ghcr.io/ruakij/union-csi-driver:0.1.0</code></td><td>2026-09-23</td></tr>
+</table>
 
 <p>See the <a href="https://github.com/Ruakij/union-csi-driver#readme">README</a> for
 configuration and the differences between the two backends.</p>
-<script>
-// Reads the chart index served next to this page, so the list follows each release.
-fetch("index.yaml").then(r => r.text()).then(text => {
-  const field = (entry, name) => (entry.match(new RegExp("\\n    " + name + ": \"?([^\"\\n]*)")) || [])[1] || "";
-  const rows = text.split(/\n  - /).slice(1).map(entry => {
-    entry = "\n    " + entry;
-    const version = field(entry, "version");
-    const tag = "v" + version;
-    return `<tr><td><a href="https://github.com/Ruakij/union-csi-driver/releases/tag/${tag}">${version}</a></td>` +
-      `<td><code>ghcr.io/ruakij/union-csi-driver:${field(entry, "appVersion")}</code></td>` +
-      `<td>${field(entry, "created").slice(0, 10)}</td></tr>`;
-  });
-  if (rows.length) {
-    document.getElementById("releases").outerHTML =
-      "<table><tr><th>Chart</th><th>Image</th><th>Released</th></tr>" + rows.join("") + "</table>";
-  }
-});
-</script>
 </body>
 </html>
