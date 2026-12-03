@@ -3,7 +3,7 @@ module github.com/Ruakij/union-csi-driver
 go 1.27.4
 
 require (
-	github.com/Ruakij/fuse-sandbox v0.3.2
+	github.com/Ruakij/fuse-sandbox v0.3.3
 	github.com/Ruakij/go-csi-fuse-supervisor v0.1.1
 	github.com/container-storage-interface/spec v1.14.0
 	github.com/kubernetes-csi/csi-lib-utils v0.25.0
