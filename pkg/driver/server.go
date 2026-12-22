@@ -2,6 +2,7 @@ package driver
 
 import (
 	"context"
+	"errors"
 
 	"google.golang.org/grpc"
 	"k8s.io/klog/v2"
@@ -22,7 +23,8 @@ func newNonBlockingGRPCServer() *nonBlockingGRPCServer {
 }
 
 func (s *nonBlockingGRPCServer) Start(ep string, ids csi.IdentityServer, ns csi.NodeServer) {
-	go s.serve(ep, ids, ns)
+	serve := s.listen(ep, ids, ns)
+	go serve()
 }
 
 func (s *nonBlockingGRPCServer) Stop() {
@@ -35,7 +37,9 @@ func (s *nonBlockingGRPCServer) ForceStop() {
 	s.cleanup()
 }
 
-func (s *nonBlockingGRPCServer) serve(ep string, ids csi.IdentityServer, ns csi.NodeServer) {
+// listen sets the server up, so that it can be stopped from then on, and returns
+// the call that serves it.
+func (s *nonBlockingGRPCServer) listen(ep string, ids csi.IdentityServer, ns csi.NodeServer) func() {
 	listener, cleanup, err := endpoint.Listen(ep)
 	if err != nil {
 		klog.Fatalf("Failed to listen: %v", err)
@@ -53,7 +57,12 @@ func (s *nonBlockingGRPCServer) serve(ep string, ids csi.IdentityServer, ns csi.
 
 	klog.Infof("Listening for connections on address: %#v", listener.Addr())
 
-	server.Serve(listener) //nolint:errcheck
+	return func() {
+		// ErrServerStopped means Stop came first.
+		if err := server.Serve(listener); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+			klog.Fatalf("Failed to serve: %v", err)
+		}
+	}
 }
 
 func logGRPC(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {

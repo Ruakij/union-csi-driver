@@ -12,6 +12,13 @@ import (
 	"k8s.io/klog/v2"
 )
 
+// A signal can stop the driver right after the start.
+func TestServerStopRightAfterStart(t *testing.T) {
+	s := newNonBlockingGRPCServer()
+	s.Start("unix://"+t.TempDir()+"/csi.sock", csi.UnimplementedIdentityServer{}, csi.UnimplementedNodeServer{})
+	s.Stop()
+}
+
 func TestLogGRPCKeepsSecretsOut(t *testing.T) {
 	state := klog.CaptureState()
 	defer state.Restore()
