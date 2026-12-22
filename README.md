@@ -212,14 +212,19 @@ trusted. `never`, the default, has no such path.
 | `index`               | `off`                       | `off`      | Inode index; only `off` is accepted.                                               |
 | `xino`                | `off`, `auto`, `on`         | `off`      | Encode the layer in inode numbers for unique inodes across layers.                 |
 | `uuid`                | `auto`, `null`, `off`, `on` | -          | How the filesystem UUID is used for file handles.                                  |
-| `verity`              | `off`, `on`, `require`      | -          | fs-verity digest checks for metacopy files.                                        |
+| `verity`              | `off`, `on`, `require`      | -          | fs-verity digest checks for metacopy files. `on` and `require` turn on `metacopy`. |
 | `metacopy`            | `on`, `off`                 | `off`      | Copy up metadata only. Denied by default.                                          |
 | `userxattr`           | flag                        | -          | Store overlay metadata in `user.` instead of `trusted.` xattrs. Denied by default. |
-| `nfs_export`          | `on`, `off`                 | -          | Make the merge exportable over NFS. Denied by default.                             |
+| `nfs_export`          | `off`                       | -          | NFS export. Only `off` is accepted, from admins too. Denied by default.            |
 
 The overlay defaults are the only combination under which the kernel docs sanction
 editing lower layers at all. `metacopy` together with `userxattr` would let an
 unprivileged writer forge overlay redirects on a lower layer, hence the denylist.
+
+A pod's `verity=on` or `verity=require` counts as setting `metacopy`, and `metacopy=on`
+as setting `redirect_dir`, because the kernel turns those on. Either is refused where
+the option it turns on is denied or not allowlisted. `metacopy=on` and `verity` only
+mount if `options.defaults` sets neither `redirect_dir` nor `metacopy=off`.
 
 Some options cannot be set at all, by pods or admins: branch lists, `lowerdir`,
 `upperdir`, `workdir`, `allow_other` and anything else that carries a path or shapes the

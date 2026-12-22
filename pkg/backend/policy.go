@@ -77,6 +77,12 @@ func (p *Policy) Resolve(podOptions map[string]string) (map[string]string, error
 		if !p.allowed(k) {
 			return nil, fmt.Errorf("option %q is not allowlisted", k)
 		}
+		if other := p.enablesForbidden(k, v); other != "" {
+			if p.denied(other) && p.config.DenylistMode == DenylistStrip {
+				continue
+			}
+			return nil, fmt.Errorf("option %q turns on %q, which admin policy does not let pods set", k, other)
+		}
 		result[k] = v
 	}
 
@@ -85,6 +91,26 @@ func (p *Policy) Resolve(podOptions map[string]string) (map[string]string, error
 	}
 
 	return result, nil
+}
+
+// enablesForbidden returns the first option pods may not set among those that
+// key=value switches on, directly or through another one. One the admin has
+// switched on already ends the search.
+func (p *Policy) enablesForbidden(key, value string) string {
+	if value == "off" {
+		return ""
+	}
+	seen := map[string]bool{key: true}
+	for other := p.schema[key].Enables; other != "" && !seen[other]; other = p.schema[other].Enables {
+		if p.config.Defaults[other] == "on" || p.config.Forced[other] == "on" {
+			break
+		}
+		if p.denied(other) || !p.allowed(other) {
+			return other
+		}
+		seen[other] = true
+	}
+	return ""
 }
 
 func (p *Policy) checkSchema(key, value string) error {

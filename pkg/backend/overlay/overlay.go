@@ -35,10 +35,12 @@ func (b *overlayBackend) Schema() backend.OptionSchema {
 		"index":               {Kind: backend.ValueEnum, Enum: []string{"off"}},
 		"xino":                {Kind: backend.ValueEnum, Enum: []string{"off", "auto", "on"}},
 		"uuid":                {Kind: backend.ValueEnum, Enum: []string{"auto", "null", "off", "on"}},
-		"verity":              {Kind: backend.ValueEnum, Enum: []string{"off", "on", "require"}},
-		"metacopy":            {Kind: backend.ValueEnum, Enum: []string{"on", "off"}},
+		"verity":              {Kind: backend.ValueEnum, Enum: []string{"off", "on", "require"}, Enables: "metacopy"},
+		"metacopy":            {Kind: backend.ValueEnum, Enum: []string{"on", "off"}, Enables: "redirect_dir"},
 		"userxattr":           {Kind: backend.ValueFlag},
-		"nfs_export":          {Kind: backend.ValueEnum, Enum: []string{"on", "off"}},
+		// "on" never takes effect: the kernel refuses it next to index=off, the
+		// default, and without that the mount comes up with no nfs_export.
+		"nfs_export": {Kind: backend.ValueEnum, Enum: []string{"off"}},
 	}
 }
 

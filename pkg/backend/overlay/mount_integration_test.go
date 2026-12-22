@@ -69,6 +69,45 @@ func newBackend(t *testing.T) backend.Backend {
 	return New()
 }
 
+// The kernel accepts every value the schema offers.
+func TestMountAcceptsEveryOptionValue(t *testing.T) {
+	be := newBackend(t)
+	for name, spec := range be.Schema() {
+		values := spec.Enum
+		defaults := be.DefaultOptions()
+		if name == "metacopy" || name == "verity" {
+			// The kernel turns redirect_dir on for these and refuses any other setting.
+			delete(defaults, "redirect_dir")
+			delete(defaults, "metacopy")
+		}
+		if spec.Kind == backend.ValueFlag {
+			values = []string{"true"}
+		}
+		for _, value := range values {
+			t.Run(name+"="+value, func(t *testing.T) {
+				pod := map[string]string{name: value}
+				policy := backend.NewPolicy(be.Schema(), backend.PolicyConfig{Defaults: defaults})
+				options, err := policy.Resolve(pod)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ws := newWorkspace(t)
+				rw := makeSource(t, ws, "rw", nil)
+				ro := makeSource(t, ws, "ro", nil)
+				spec := backend.MountSpec{
+					VolumeID: "vol-option",
+					Target:   makeTarget(t, ws),
+					Sources:  []backend.Source{{Path: rw, Mode: "RW"}, {Path: ro, Mode: "RO"}},
+					Options:  options,
+				}
+				if err := be.Mount(context.Background(), spec); err != nil {
+					t.Errorf("Mount: %v", err)
+				}
+			})
+		}
+	}
+}
+
 // A non-root pod writes to the union what it could write to the RW volume.
 func TestMountUnionRootTakesOwnerAndModeOfTheRWVolume(t *testing.T) {
 	ws := newWorkspace(t)

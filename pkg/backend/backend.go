@@ -29,6 +29,9 @@ type OptionSpec struct {
 	Enum   []string // valid values, only for ValueEnum
 	MinInt int64    // inclusive, only for ValueInt
 	MaxInt int64    // inclusive, only for ValueInt
+	// Enables names an option the backend switches on for every value of this
+	// one but "off".
+	Enables string
 }
 
 // OptionSchema maps an option name to its spec. This is the ground truth for what

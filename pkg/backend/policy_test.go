@@ -9,6 +9,9 @@ func testSchema() OptionSchema {
 		"cache.readdir":    {Kind: ValueBool},
 		"func.getattr":     {Kind: ValueEnum, Enum: []string{"ff", "newest"}},
 		"dropcacheonclose": {Kind: ValueFlag},
+		"verity":           {Kind: ValueEnum, Enum: []string{"off", "on"}, Enables: "metacopy"},
+		"metacopy":         {Kind: ValueEnum, Enum: []string{"off", "on"}, Enables: "redirect_dir"},
+		"redirect_dir":     {Kind: ValueEnum, Enum: []string{"off", "follow"}},
 	}
 }
 
@@ -49,6 +52,45 @@ func TestPolicyResolve(t *testing.T) {
 			config:  PolicyConfig{},
 			pod:     map[string]string{"func.getattr": "bogus"},
 			wantErr: true,
+		},
+		{
+			name:    "option that turns on a denied one is rejected",
+			config:  PolicyConfig{Denylist: []string{"metacopy"}, DenylistMode: DenylistRefuse},
+			pod:     map[string]string{"verity": "on"},
+			wantErr: true,
+		},
+		{
+			name:    "option that turns on one outside the allowlist is rejected",
+			config:  PolicyConfig{Allowlist: []string{"verity"}},
+			pod:     map[string]string{"verity": "on"},
+			wantErr: true,
+		},
+		{
+			name:   "option that turns on a denied one is stripped",
+			config: PolicyConfig{Denylist: []string{"metacopy"}, DenylistMode: DenylistStrip},
+			pod:    map[string]string{"verity": "on"},
+			want:   map[string]string{},
+		},
+		{
+			name:    "option that turns on a denied one through another is rejected",
+			config:  PolicyConfig{Denylist: []string{"redirect_dir"}, DenylistMode: DenylistRefuse},
+			pod:     map[string]string{"verity": "on"},
+			wantErr: true,
+		},
+		{
+			name:   "off turns nothing on",
+			config: PolicyConfig{Denylist: []string{"metacopy"}, DenylistMode: DenylistRefuse},
+			pod:    map[string]string{"verity": "off"},
+			want:   map[string]string{"verity": "off"},
+		},
+		{
+			name: "option that turns on one the admin turned on passes",
+			config: PolicyConfig{
+				Denylist: []string{"metacopy"}, DenylistMode: DenylistRefuse,
+				Forced: map[string]string{"metacopy": "on"},
+			},
+			pod:  map[string]string{"verity": "on"},
+			want: map[string]string{"verity": "on", "metacopy": "on"},
 		},
 		{
 			name:    "denylist refuse mode fails the request",
@@ -104,6 +146,16 @@ func TestPolicyResolve(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPolicyResolveOptionsThatTurnEachOtherOn(t *testing.T) {
+	p := NewPolicy(OptionSchema{
+		"a": {Kind: ValueFlag, Enables: "b"},
+		"b": {Kind: ValueFlag, Enables: "a"},
+	}, PolicyConfig{})
+	if _, err := p.Resolve(map[string]string{"a": "true"}); err != nil {
+		t.Fatalf("Resolve() unexpected error: %v", err)
 	}
 }
 
