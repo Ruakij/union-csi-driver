@@ -42,6 +42,12 @@ func (d *Driver) NodePublishVolume(ctx context.Context, req *csi.NodePublishVolu
 		return nil, status.Error(codes.InvalidArgument, "this driver only supports ephemeral inline volumes")
 	}
 
+	// Two calls at once would both find the target unmounted and stack a mount each.
+	if _, busy := d.publishing.LoadOrStore(req.GetTargetPath(), nil); busy {
+		return nil, status.Errorf(codes.Aborted, "a publish of %s is already in progress", req.GetTargetPath())
+	}
+	defer d.publishing.Delete(req.GetTargetPath())
+
 	// A target path is unique to one volume of one pod, so an existing mount there
 	// is this volume's own, already published. The backend's source set is not
 	// re-checked: a bind-mounted single branch does not name its source in

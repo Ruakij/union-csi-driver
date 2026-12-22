@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"k8s.io/klog/v2"
@@ -25,6 +26,8 @@ type Driver struct {
 	config   Config
 	resolver *volsource.Resolver
 	mounter  mount.Interface
+	// publishing holds the target paths a NodePublishVolume call is working on.
+	publishing sync.Map
 }
 
 // New validates cfg and constructs a Driver.
