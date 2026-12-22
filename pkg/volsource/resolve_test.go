@@ -250,6 +250,7 @@ func TestResolveInTreePV(t *testing.T) {
 	t.Run("unsupported", func(t *testing.T) {
 		pv := &corev1.PersistentVolume{
 			ObjectMeta: metav1.ObjectMeta{Name: "pv-intree"},
+			//nolint:staticcheck // FlexVolume is deprecated, but clusters can still hold such PVs.
 			Spec: corev1.PersistentVolumeSpec{PersistentVolumeSource: corev1.PersistentVolumeSource{
 				FlexVolume: &corev1.FlexPersistentVolumeSource{Driver: "example/flex"},
 			}},
