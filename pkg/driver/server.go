@@ -32,11 +32,6 @@ func (s *nonBlockingGRPCServer) Stop() {
 	s.cleanup()
 }
 
-func (s *nonBlockingGRPCServer) ForceStop() {
-	s.server.Stop()
-	s.cleanup()
-}
-
 // listen sets the server up, so that it can be stopped from then on, and returns
 // the call that serves it.
 func (s *nonBlockingGRPCServer) listen(ep string, ids csi.IdentityServer, ns csi.NodeServer) func() {
