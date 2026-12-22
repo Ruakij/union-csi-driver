@@ -1095,6 +1095,37 @@ func TestReconcileDropsStateForARemovedShare(t *testing.T) {
 	}
 }
 
+// The caller of Mount and Share looks at the target before the lock of the
+// volume is taken, so a repair pass can restore the mount in between.
+func TestPublishOfALiveTargetDoesNotStackASecondMount(t *testing.T) {
+	be, target, rw, ro := newMount(t, "vol-twice")
+	view := newShare(t, be, target, "vol-twice-2")
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := be.Mount(ctx, backend.MountSpec{
+		VolumeID: "vol-twice",
+		Target:   target,
+		Sources:  []backend.Source{{Path: rw, Mode: modeRW}, {Path: ro, Mode: modeRO}},
+		Options:  be.DefaultOptions(),
+	}); err != nil {
+		t.Fatalf("Mount: %v", err)
+	}
+	if err := be.Share(ctx, "vol-twice-2", target, view, false); err != nil {
+		t.Fatalf("Share: %v", err)
+	}
+
+	table, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{target, view} {
+		if n := strings.Count(string(table), " "+p+" "); n != 1 {
+			t.Errorf("%d mounts at %s, want 1", n, p)
+		}
+	}
+}
+
 // reconcileAll runs one repair pass over every volume, as the supervisor does.
 func reconcileAll(ctx context.Context, be *mergerfsBackend) {
 	ids, _ := be.ids()

@@ -43,6 +43,9 @@ func checkSandbox() error {
 }
 
 func (b *mergerfsBackend) mountUnion(ctx context.Context, spec backend.MountSpec) error {
+	if b.published(spec.Target) {
+		return nil
+	}
 	st := volumeState{VolumeID: spec.VolumeID, Target: spec.Target}
 	if useSandbox {
 		spec, st.Branches = sandboxed(spec)
@@ -69,6 +72,9 @@ func (b *mergerfsBackend) mountUnion(ctx context.Context, spec backend.MountSpec
 // shareUnion records the view so reconcile can bind it again: a bind of a dead
 // FUSE mount stays dead after its source is remounted.
 func (b *mergerfsBackend) shareUnion(ctx context.Context, volumeID, source, target string, readOnly bool) error {
+	if b.published(target) {
+		return nil
+	}
 	// The source is a FUSE mount a moment before its control file is sealed, and
 	// a bind taken in between would not carry the seal.
 	if err := fusemount.WaitMounted(ctx, source, nil, mountWaitTimeout, b.serving); err != nil {
@@ -209,6 +215,14 @@ func (b *mergerfsBackend) unmountUnion(ctx context.Context, volumeID, target str
 		klog.Warningf("mergerfs: %v", err)
 	}
 	return b.removeState(volumeID)
+}
+
+// published reports whether the mount a publish asks for is there already. The
+// caller looked before it had the lock of the volume, and a repair pass holding
+// that lock restores the mount. A second one would stack on it.
+func (b *mergerfsBackend) published(target string) bool {
+	state, err := b.probe.Probe(target)
+	return state == fusemount.Live && err == nil
 }
 
 // serving reports whether target is a live mount with its control file sealed.
