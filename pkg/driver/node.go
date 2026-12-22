@@ -228,9 +228,8 @@ func (d *Driver) NodeUnpublishVolume(ctx context.Context, req *csi.NodeUnpublish
 		return nil, status.Error(codes.InvalidArgument, "target path missing in request")
 	}
 
-	// Kubelet repeats unpublishes for targets that are already gone.
-	mounted, err := d.isMounted(req.GetTargetPath())
-	mounted = mounted || err != nil
+	// The target is not looked at first: a stat of a stuck FUSE mount never
+	// returns, while the backend's lazy unmount does.
 	if err := d.config.Backend.Unmount(ctx, req.GetVolumeId(), req.GetTargetPath()); err != nil {
 		return nil, status.Errorf(codes.Internal, "unmount: %v", err)
 	}
@@ -239,9 +238,7 @@ func (d *Driver) NodeUnpublishVolume(ctx context.Context, req *csi.NodeUnpublish
 	if err := os.Remove(req.GetTargetPath()); err != nil && !os.IsNotExist(err) {
 		return nil, status.Errorf(codes.Internal, "remove target path: %v", err)
 	}
-	if mounted {
-		klog.Infof("unmounted %s at %s", req.GetVolumeId(), req.GetTargetPath())
-	}
+	klog.Infof("unmounted %s at %s", req.GetVolumeId(), req.GetTargetPath())
 
 	return &csi.NodeUnpublishVolumeResponse{}, nil
 }
