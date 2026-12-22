@@ -2,7 +2,6 @@ package driver
 
 import (
 	"context"
-	"encoding/json"
 
 	"google.golang.org/grpc"
 	"k8s.io/klog/v2"
@@ -74,32 +73,7 @@ func logGRPC(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, h
 	}
 	if v5.Enabled() {
 		v5.Infof("GRPC response: %s", protosanitizer.StripSecrets(resp))
-		logGRPCJSON(info.FullMethod, req, resp, err)
 	}
 
 	return resp, err
-}
-
-func logGRPCJSON(method string, request, reply interface{}, err error) {
-	logMessage := struct {
-		Method    string
-		Request   interface{}
-		Response  interface{}
-		Error     string
-		FullError error
-	}{
-		Method:    method,
-		Request:   request,
-		Response:  reply,
-		FullError: err,
-	}
-	if err != nil {
-		logMessage.Error = err.Error()
-	}
-
-	msg, err := json.Marshal(logMessage)
-	if err != nil {
-		logMessage.Error = err.Error()
-	}
-	klog.V(5).Infof("gRPCCall: %s\n", msg)
 }
