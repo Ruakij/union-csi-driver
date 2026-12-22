@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -66,6 +67,90 @@ func wantContent(t *testing.T, path, want string) {
 func newBackend(t *testing.T) backend.Backend {
 	t.Helper()
 	return New()
+}
+
+// A non-root pod writes to the union what it could write to the RW volume.
+func TestMountUnionRootTakesOwnerAndModeOfTheRWVolume(t *testing.T) {
+	ws := newWorkspace(t)
+	rw := makeSource(t, ws, "rw", nil)
+	ro := makeSource(t, ws, "ro", nil)
+	if err := os.Chown(rw, 1000, 2000); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(rw, 0o770|os.ModeSetgid); err != nil {
+		t.Fatal(err)
+	}
+	target := makeTarget(t, ws)
+
+	be := newBackend(t)
+	spec := backend.MountSpec{
+		VolumeID: "vol-owner",
+		Target:   target,
+		Sources:  []backend.Source{{Path: rw, Mode: "RW"}, {Path: ro, Mode: "RO"}},
+		Options:  be.DefaultOptions(),
+	}
+	if err := be.Mount(context.Background(), spec); err != nil {
+		t.Fatalf("Mount: %v", err)
+	}
+	var st unix.Stat_t
+	if err := unix.Stat(target, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Uid != 1000 || st.Gid != 2000 || st.Mode&0o7777 != 0o2770 {
+		t.Errorf("union root is %d:%d %o, want 1000:2000 2770", st.Uid, st.Gid, st.Mode&0o7777)
+	}
+}
+
+func TestWorkspaceUpperIsNeverLeftWithoutOwnerAndMode(t *testing.T) {
+	ws := newWorkspace(t)
+	rw := makeSource(t, ws, "rw", nil)
+	if err := os.Chown(rw, 1000, 2000); err != nil {
+		t.Fatal(err)
+	}
+	upper := filepath.Join(rw, workspaceDir, upperName)
+	open := func() error {
+		w, err := openWorkspace(rw)
+		if err == nil {
+			w.close()
+		}
+		return err
+	}
+
+	// Without CAP_CHOWN, on this thread, the owner cannot be set.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	hdr := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var caps [2]unix.CapUserData
+	if err := unix.Capget(&hdr, &caps[0]); err != nil {
+		t.Fatal(err)
+	}
+	dropped := caps
+	dropped[0].Effective &^= 1 << unix.CAP_CHOWN
+	if err := unix.Capset(&hdr, &dropped[0]); err != nil {
+		t.Fatal(err)
+	}
+	err := open()
+	if capErr := unix.Capset(&hdr, &caps[0]); capErr != nil {
+		t.Fatal(capErr)
+	}
+	if err == nil {
+		t.Fatal("openWorkspace() succeeded without CAP_CHOWN")
+	}
+
+	// As a driver that stopped halfway would leave it.
+	if err := os.MkdirAll(upper+".new", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(); err != nil {
+		t.Fatalf("openWorkspace(): %v", err)
+	}
+	var st unix.Stat_t
+	if err := unix.Stat(upper, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Uid != 1000 || st.Gid != 2000 {
+		t.Errorf("upper is owned by %d:%d, want 1000:2000", st.Uid, st.Gid)
+	}
 }
 
 func TestMountReadOnlyMerge(t *testing.T) {

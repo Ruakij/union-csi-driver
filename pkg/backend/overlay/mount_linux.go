@@ -3,6 +3,7 @@
 package overlay
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -89,7 +90,14 @@ func openWorkspace(root string) (*workspace, error) {
 		return nil, err
 	}
 
-	wsFD, err := openDirNoFollow(rootFD, root, workspaceDir)
+	// The root of upper is the root of the union, so a new one takes owner and mode
+	// of the RW volume, or a non-root pod could not write what it can write there.
+	var rootStat unix.Stat_t
+	if err := unix.Fstat(rootFD, &rootStat); err != nil {
+		return nil, fmt.Errorf("overlay: stat %s: %w", root, err)
+	}
+
+	wsFD, err := openDirNoFollow(rootFD, root, workspaceDir, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +105,11 @@ func openWorkspace(root string) (*workspace, error) {
 
 	ws := &workspace{}
 	for _, name := range []string{upperName, workName} {
-		fd, err := openDirNoFollow(wsFD, filepath.Join(root, workspaceDir), name)
+		var like *unix.Stat_t
+		if name == upperName {
+			like = &rootStat
+		}
+		fd, err := openDirNoFollow(wsFD, filepath.Join(root, workspaceDir), name, like)
 		if err != nil {
 			ws.close()
 			return nil, err
@@ -141,11 +153,18 @@ func (ws *workspace) close() {
 // openDirNoFollow creates and opens the directory name under parent, refusing a
 // symlink. The RW volume is pod-writable, so a planted link would otherwise
 // point the writable layer, and the kernel's workdir cleanup, anywhere on the
-// node.
-func openDirNoFollow(parent int, parentPath, name string) (int, error) {
+// node. A directory this creates takes owner and mode of like, if given; an
+// existing one keeps its own.
+func openDirNoFollow(parent int, parentPath, name string, like *unix.Stat_t) (int, error) {
 	path := filepath.Join(parentPath, name)
-	if err := unix.Mkdirat(parent, name, 0o755); err != nil && err != unix.EEXIST {
-		return -1, fmt.Errorf("overlay: create %s: %w", path, err)
+	var mkErr error
+	if like == nil {
+		mkErr = unix.Mkdirat(parent, name, 0o755)
+	} else {
+		mkErr = mkdirLike(parent, name, like)
+	}
+	if mkErr != nil && !errors.Is(mkErr, unix.EEXIST) {
+		return -1, fmt.Errorf("overlay: create %s: %w", path, mkErr)
 	}
 	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	switch err {
@@ -156,6 +175,47 @@ func openDirNoFollow(parent int, parentPath, name string) (int, error) {
 	default:
 		return -1, fmt.Errorf("overlay: open %s: %w", path, err)
 	}
+}
+
+// mkdirLike creates the directory name with owner and mode of like, or returns
+// EEXIST. It sets the directory up under another name first: an existing one is
+// left as it is, so name must never exist without them.
+func mkdirLike(parent int, name string, like *unix.Stat_t) error {
+	var st unix.Stat_t
+	if err := unix.Fstatat(parent, name, &st, unix.AT_SYMLINK_NOFOLLOW); err != unix.ENOENT {
+		if err == nil {
+			return unix.EEXIST
+		}
+		return err
+	}
+	tmp := name + ".new"
+	// Left over if the driver stopped halfway. Only an empty directory goes.
+	if err := unix.Unlinkat(parent, tmp, unix.AT_REMOVEDIR); err != nil && err != unix.ENOENT {
+		return fmt.Errorf("remove %s: %w", tmp, err)
+	}
+	if err := unix.Mkdirat(parent, tmp, 0o700); err != nil {
+		return fmt.Errorf("create %s: %w", tmp, err)
+	}
+	err := copyOwnerAndMode(parent, tmp, like)
+	if err == nil {
+		err = unix.Renameat2(parent, tmp, parent, name, unix.RENAME_NOREPLACE)
+	}
+	if err != nil {
+		_ = unix.Unlinkat(parent, tmp, unix.AT_REMOVEDIR)
+	}
+	return err
+}
+
+func copyOwnerAndMode(parent int, name string, from *unix.Stat_t) error {
+	fd, err := unix.Openat(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	if err := unix.Fchown(fd, int(from.Uid), int(from.Gid)); err != nil {
+		return fmt.Errorf("set owner: %w", err)
+	}
+	return unix.Fchmod(fd, from.Mode&0o7777)
 }
 
 func unmountUnion(target string) error {
