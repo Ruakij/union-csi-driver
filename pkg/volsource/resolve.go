@@ -1,6 +1,6 @@
 // Package volsource resolves a pod's declared volumes, by pod volume name, to
 // their node-local kubelet publish paths, and waits for those paths to become
-// ready. Shared by all backends - see .docs/plan.md section 2.
+// ready. Shared by all backends.
 package volsource
 
 import (

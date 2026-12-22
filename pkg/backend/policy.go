@@ -17,7 +17,7 @@ const (
 )
 
 // PolicyConfig is the admin-facing configuration for one backend process (driver
-// flags / chart values). See .docs/plan.md, "Admin knobs".
+// flags / chart values).
 type PolicyConfig struct {
 	Allowlist    []string // empty = any schema-known option not denied
 	Denylist     []string

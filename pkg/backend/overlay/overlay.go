@@ -61,7 +61,7 @@ func (b *overlayBackend) DefaultDenylist() []string {
 	return []string{"metacopy", "userxattr", "nfs_export"}
 }
 
-// SourceModes: bare entry defaults to RW (matching mergerfs, per .docs/changelog.md).
+// SourceModes: bare entry defaults to RW (matching mergerfs).
 func (b *overlayBackend) SourceModes() ([]string, string) {
 	return []string{modeRW, modeRO}, modeRW
 }

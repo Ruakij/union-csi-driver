@@ -50,9 +50,9 @@ type ParsedAttributes struct {
 	PodUID        string
 }
 
-// parseAttributes validates req.VolumeContext against the fixed grammar in
-// .docs/plan.md section 1: reject unknown keys, validate sourceVolumes names and
-// modes against the configured backend, cap the count via --max-source-volumes.
+// parseAttributes validates req.VolumeContext against a fixed grammar: reject
+// unknown keys, validate sourceVolumes names and modes against the configured
+// backend, cap the count via --max-source-volumes.
 func (d *Driver) parseAttributes(attrs map[string]string) (*ParsedAttributes, error) {
 	for k := range attrs {
 		if !knownAttributes[k] {
