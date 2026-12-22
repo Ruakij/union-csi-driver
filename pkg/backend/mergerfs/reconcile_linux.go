@@ -5,8 +5,13 @@ package mergerfs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
+	"os"
 	"sort"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/Ruakij/go-csi-fuse-supervisor/pkg/fusemount"
 	"k8s.io/klog/v2"
@@ -24,6 +29,7 @@ func (b *mergerfsBackend) ids() ([]string, error) {
 	// Called at the start of each pass, so the counters of volumes that are gone
 	// do not pile up.
 	b.stale.retain(ids)
+	b.backoff.retain(ids)
 	return ids, errors.Join(errs...)
 }
 
@@ -58,6 +64,8 @@ func (b *mergerfsBackend) reconcile(ctx context.Context, id string, logLive bool
 		}
 		// A serving daemon is never stopped or replaced, whatever else is wrong: its
 		// consumers hold copies of its mount that a new daemon would leave dead.
+		b.backoff.reset(id)
+		b.setRepairBoot(st, "")
 		b.repairBranches(st)
 	case fusemount.Gone:
 		// Kubelet removed the target: the volume is gone, and so is the reason to
@@ -66,14 +74,13 @@ func (b *mergerfsBackend) reconcile(ctx context.Context, id string, logLive bool
 			klog.Errorf("mergerfs: reconcile: %v", err)
 		}
 	case fusemount.Dead:
-		if st.SharedFrom != "" {
-			b.rebindShared(st)
+		b.repair(ctx, st)
+	default:
+		if err == nil && st.RepairBoot != "" && st.RepairBoot == bootID() {
+			b.repair(ctx, st)
 			return
 		}
-		klog.Warningf("mergerfs: %s is not a live mount, remounting", st.Target)
-		b.remountUnion(ctx, st)
-	default:
-		// A plain directory is either a mount still being set up, or a node that
+		// Otherwise a plain directory is either a mount still being set up, or a node that
 		// rebooted, where kubelet republishes. Anything else says nothing about the
 		// daemon, and a remount would not help.
 		if err != nil {
@@ -82,19 +89,61 @@ func (b *mergerfsBackend) reconcile(ctx context.Context, id string, logLive bool
 	}
 }
 
-func (b *mergerfsBackend) remountUnion(ctx context.Context, st volumeState) {
-	if err := fusemount.Unmount(st.Target); err != nil {
-		klog.Errorf("mergerfs: reconcile: %v", err)
+// repair replaces the dead or missing mount at the target of st.
+func (b *mergerfsBackend) repair(ctx context.Context, st volumeState) {
+	if st.SharedFrom != "" {
+		b.rebindShared(st)
 		return
+	}
+	if !b.backoff.ready(st.VolumeID, time.Now()) {
+		klog.V(4).Infof("mergerfs: %s failed to remount, waiting before the next attempt", st.Target)
+		return
+	}
+	klog.Warningf("mergerfs: %s is not a live mount, remounting", st.Target)
+	if err := b.remountUnion(ctx, st); err != nil {
+		klog.Errorf("mergerfs: reconcile: %v", err)
+		b.backoff.failed(st.VolumeID, time.Now())
+		return
+	}
+	b.backoff.reset(st.VolumeID)
+}
+
+// bootID is empty if the kernel does not tell, and then no failed repair is retried.
+var bootID = sync.OnceValue(func() string {
+	id, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		klog.Warningf("mergerfs: %v", err)
+	}
+	return strings.TrimSpace(string(id))
+})
+
+// setRepairBoot saves boot in the state of a volume. A failure, such as on a full
+// disk, must not stop a repair: it only loses the retry of one that fails.
+func (b *mergerfsBackend) setRepairBoot(st volumeState, boot string) {
+	if st.RepairBoot == boot {
+		return
+	}
+	st.RepairBoot = boot
+	if err := b.states.Save(st.VolumeID, st); err != nil {
+		klog.Errorf("mergerfs: reconcile: %v", err)
+	}
+}
+
+func (b *mergerfsBackend) remountUnion(ctx context.Context, st volumeState) error {
+	// Saved before the unmount: a failure or a shutdown from here on leaves a plain
+	// directory, which takes writes onto the node disk until it is repaired.
+	b.setRepairBoot(st, bootID())
+	if err := fusemount.Unmount(st.Target); err != nil {
+		return err
 	}
 	b.probe.Forget(st.Target)
 	if err := b.scopes.Stop(ctx, st.VolumeID); err != nil {
-		klog.Errorf("mergerfs: reconcile: %v", err)
-		return
+		return err
 	}
 	if err := b.startDaemon(ctx, st); err != nil {
-		klog.Errorf("mergerfs: reconcile: remount %s: %v", st.Target, err)
+		return fmt.Errorf("remount %s: %w", st.Target, err)
 	}
+	return nil
 }
 
 func (b *mergerfsBackend) rebindShared(st volumeState) {
@@ -102,6 +151,7 @@ func (b *mergerfsBackend) rebindShared(st volumeState) {
 		klog.V(4).Infof("mergerfs: %s is shared from %s, which is not live yet", st.Target, st.SharedFrom)
 		return
 	}
+	b.setRepairBoot(st, bootID())
 	klog.Warningf("mergerfs: %s is not a live mount, binding %s to it again", st.Target, st.SharedFrom)
 	if err := fusemount.Unmount(st.Target); err != nil {
 		klog.Errorf("mergerfs: reconcile: %v", err)

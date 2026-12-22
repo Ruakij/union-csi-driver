@@ -48,8 +48,9 @@ type mergerfsBackend struct {
 	// that is being unpublished.
 	sup   *supervisor.Supervisor
 	probe *fusemount.Prober
-	// stale is used by the reconcile pass only, one volume at a time.
-	stale staleCounter
+	// stale and backoff are used by the reconcile pass only, one volume at a time.
+	stale   staleCounter
+	backoff repairBackoff
 }
 
 // New constructs the mergerfs backend.
@@ -149,6 +150,7 @@ func (b *mergerfsBackend) Init(stateDir string) error {
 	b.stateDir, b.states, b.scopes, b.sup = stateDir, newStateStore(stateDir), scopes, sup
 	b.probe = fusemount.NewProber(probeTimeout)
 	b.stale = staleCounter{}
+	b.backoff = repairBackoff{}
 	return nil
 }
 

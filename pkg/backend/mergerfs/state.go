@@ -23,6 +23,11 @@ type volumeState struct {
 	// SharedFrom marks Target as a bind of another volume's union, with no daemon of its own.
 	SharedFrom string `json:"sharedFrom,omitempty"`
 	ReadOnly   bool   `json:"readOnly,omitempty"`
+	// RepairBoot is the ID of the boot in which a repair unmounted Target. It tells
+	// the plain directory a failed repair leaves from one kubelet is about to
+	// publish. After a reboot kubelet publishes again, and a remount could run
+	// before the sources are mounted.
+	RepairBoot string `json:"repairBoot,omitempty"`
 }
 
 // newStateStore keeps one file per volume at <dir>/<sanitized id>.json. The layout

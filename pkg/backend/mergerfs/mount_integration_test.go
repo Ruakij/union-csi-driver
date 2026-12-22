@@ -879,6 +879,115 @@ func TestReconcileLeavesAnUnmountedTargetAlone(t *testing.T) {
 	}
 }
 
+// breakRemount kills the daemon of target and runs a pass whose remount fails
+// after the unmount.
+func breakRemount(t *testing.T, be *mergerfsBackend, target string) {
+	t.Helper()
+	killServing(t, target)
+	path := os.Getenv("PATH")
+	t.Setenv("PATH", "/nonexistent")
+	reconcileAll(context.Background(), be)
+	t.Setenv("PATH", path)
+	if fusemount.IsFUSE(target) {
+		t.Fatal("target was remounted without a mergerfs binary")
+	}
+}
+
+func TestReconcileRetriesAFailedRemount(t *testing.T) {
+	be, target, _, _ := newMount(t, "vol-retry")
+	breakRemount(t, be, target)
+
+	// As a restarted driver would, with nothing but the state file.
+	restarted := &mergerfsBackend{}
+	if err := restarted.Init(be.stateDir); err != nil {
+		t.Fatal(err)
+	}
+	reconcileAll(context.Background(), restarted)
+
+	if !fusemount.IsFUSE(target) {
+		t.Fatal("the failed remount was not tried again")
+	}
+	wantContent(t, filepath.Join(target, "ro.txt"), "from-ro")
+}
+
+// Kubelet publishes again after a reboot, and the sources may not be mounted yet.
+func TestReconcileLeavesARepairOfAnEarlierBootToKubelet(t *testing.T) {
+	be, target, _, _ := newMount(t, "vol-rebooted")
+	breakRemount(t, be, target)
+	st, err := be.states.Load("vol-rebooted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.RepairBoot = "an-earlier-boot"
+	if err := be.states.Save("vol-rebooted", st); err != nil {
+		t.Fatal(err)
+	}
+
+	reconcileAll(context.Background(), be)
+
+	if fusemount.IsFUSE(target) {
+		t.Fatal("remounted across a reboot")
+	}
+}
+
+func TestReconcileRepairsWithAFullStateDirectory(t *testing.T) {
+	be, target, _, _ := newMount(t, "vol-full")
+	view := newShare(t, be, target, "vol-full-view")
+	states := map[string][]byte{}
+	for _, id := range []string{"vol-full", "vol-full-view"} {
+		data, err := os.ReadFile(be.states.Path(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		states[be.states.Path(id)] = data
+	}
+	if err := unix.Mount("tmpfs", be.stateDir, "tmpfs", 0, "size=64k"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = unix.Unmount(be.stateDir, unix.MNT_DETACH) })
+	for path, data := range states {
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(be.stateDir, "fill"), make([]byte, 1<<20), 0o600); !errors.Is(err, unix.ENOSPC) {
+		t.Fatalf("filling the state directory: %v", err)
+	}
+	killServing(t, target)
+
+	reconcileAll(context.Background(), be)
+
+	wantContent(t, filepath.Join(target, "ro.txt"), "from-ro")
+	wantContent(t, filepath.Join(view, "ro.txt"), "from-ro")
+}
+
+// The reconcile loop can be woken for the next attempt right after one failed.
+func TestReconcileBacksOffAFailingRemount(t *testing.T) {
+	useSandbox = false
+	t.Cleanup(func() { useSandbox = true })
+	be, target, _, _ := newMount(t, "vol-backoff")
+	bin := t.TempDir()
+	attempts := filepath.Join(bin, "attempts")
+	script := "#!/bin/sh\necho >>" + attempts + "\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, mergerfsBinary), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	killServing(t, target)
+
+	for range 5 {
+		reconcileAll(context.Background(), be)
+	}
+
+	data, err := os.ReadFile(attempts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(data); n != 2 {
+		t.Errorf("%d remount attempts in 5 passes, want 2", n)
+	}
+}
+
 func TestReconcileDropsStateForARemovedTarget(t *testing.T) {
 	be, target, _, _ := newMount(t, "vol-gone")
 

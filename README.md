@@ -369,9 +369,10 @@ Each mergerfs daemon's target and exact argv are recorded in
 and as soon as a daemon exits, the driver remounts every mount whose daemon died, and
 drops records of targets kubelet has removed. It learns of exits from its own child
 processes and, with host systemd, from the daemon's scope stopping, which also covers
-daemons started by an earlier driver pod. A pass every 30s catches anything missed. The
-mount comes back at the same path on the node, for containers started from then on. The
-output of each daemon goes to
+daemons started by an earlier driver pod. A pass every 30s catches anything missed, and
+tries a failed remount again until the node reboots, pausing up to 5 minutes between
+attempts that keep failing. The mount comes back at the same path on the node, for
+containers started from then on. The output of each daemon goes to
 `<volumeID>.log` next to its state file, and the end of it is logged when a daemon fails
 to start.
 
