@@ -879,6 +879,21 @@ func TestReconcileLeavesAnUnmountedTargetAlone(t *testing.T) {
 	}
 }
 
+// A driver killed between mounting and sealing leaves a serving daemon with a
+// writable control file.
+func TestReconcileSealsAnUnsealedUnion(t *testing.T) {
+	be, target, _, _ := newMount(t, "vol-unsealed")
+	if err := unix.Unmount(filepath.Join(target, controlFile), 0); err != nil {
+		t.Fatal(err)
+	}
+
+	reconcileAll(context.Background(), be)
+
+	if !sealed(target) {
+		t.Error("control file is still writable")
+	}
+}
+
 // breakRemount kills the daemon of target and runs a pass whose remount fails
 // after the unmount.
 func breakRemount(t *testing.T, be *mergerfsBackend, target string) {

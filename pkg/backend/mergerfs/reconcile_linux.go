@@ -64,6 +64,13 @@ func (b *mergerfsBackend) reconcile(ctx context.Context, id string, logLive bool
 		}
 		// A serving daemon is never stopped or replaced, whatever else is wrong: its
 		// consumers hold copies of its mount that a new daemon would leave dead.
+		// A driver that died between mounting and sealing left the control file
+		// writable. Views carry the seal of their source.
+		if sealControl && st.SharedFrom == "" && !sealed(st.Target) {
+			if err := sealControlFile(st.Target); err != nil {
+				klog.Errorf("mergerfs: reconcile: %v", err)
+			}
+		}
 		b.backoff.reset(id)
 		b.setRepairBoot(st, "")
 		b.repairBranches(st)
