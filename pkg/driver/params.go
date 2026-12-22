@@ -2,6 +2,7 @@ package driver
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -97,9 +98,9 @@ func (d *Driver) parseSourceVolumes(raw string) ([]SourceVolume, error) {
 	writable := 0
 
 	for _, entry := range entries {
-		name, mode := entry, defaultMode
-		if idx := strings.IndexByte(entry, '='); idx >= 0 {
-			name, mode = entry[:idx], entry[idx+1:]
+		name, mode, ok := strings.Cut(entry, "=")
+		if !ok {
+			mode = defaultMode
 		}
 
 		if !volumeNameRE.MatchString(name) {
@@ -110,7 +111,7 @@ func (d *Driver) parseSourceVolumes(raw string) ([]SourceVolume, error) {
 		}
 		seen[name] = true
 
-		if !containsString(validModes, mode) {
+		if !slices.Contains(validModes, mode) {
 			return nil, status.Errorf(codes.InvalidArgument, "sourceVolumes: %q has unknown mode %q, must be one of %v", name, mode, validModes)
 		}
 
@@ -133,20 +134,11 @@ func parseOptions(raw string) (map[string]string, error) {
 		return options, nil
 	}
 	for _, pair := range strings.Split(raw, ",") {
-		kv := strings.SplitN(pair, "=", 2)
-		if len(kv) != 2 || kv[0] == "" {
+		key, value, ok := strings.Cut(pair, "=")
+		if !ok || key == "" {
 			return nil, status.Errorf(codes.InvalidArgument, "options: invalid entry %q, expected key=value", pair)
 		}
-		options[kv[0]] = kv[1]
+		options[key] = value
 	}
 	return options, nil
-}
-
-func containsString(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }

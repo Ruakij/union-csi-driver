@@ -2,7 +2,9 @@ package backend
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 )
 
@@ -60,9 +62,7 @@ func (p *Policy) Validate() error {
 // Resolve computes the final option set for one pod's requested options.
 func (p *Policy) Resolve(podOptions map[string]string) (map[string]string, error) {
 	result := make(map[string]string, len(p.config.Defaults)+len(podOptions))
-	for k, v := range p.config.Defaults {
-		result[k] = v
-	}
+	maps.Copy(result, p.config.Defaults)
 
 	for k, v := range podOptions {
 		if err := p.checkSchema(k, v); err != nil {
@@ -86,9 +86,7 @@ func (p *Policy) Resolve(podOptions map[string]string) (map[string]string, error
 		result[k] = v
 	}
 
-	for k, v := range p.config.Forced {
-		result[k] = v
-	}
+	maps.Copy(result, p.config.Forced)
 
 	return result, nil
 }
@@ -124,12 +122,9 @@ func (p *Policy) checkSchema(key, value string) error {
 			return fmt.Errorf("option %q takes no value", key)
 		}
 	case ValueEnum:
-		for _, allowed := range spec.Enum {
-			if value == allowed {
-				return nil
-			}
+		if !slices.Contains(spec.Enum, value) {
+			return fmt.Errorf("option %q: value %q not in %v", key, value, spec.Enum)
 		}
-		return fmt.Errorf("option %q: value %q not in %v", key, value, spec.Enum)
 	case ValueBool:
 		if value != "true" && value != "false" {
 			return fmt.Errorf("option %q: value %q is not a bool", key, value)
@@ -159,22 +154,9 @@ func (p *Policy) checkSchema(key, value string) error {
 var sizeRE = regexp.MustCompile(`^[0-9]+[KMGT]?$`)
 
 func (p *Policy) denied(key string) bool {
-	for _, d := range p.config.Denylist {
-		if d == key {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.config.Denylist, key)
 }
 
 func (p *Policy) allowed(key string) bool {
-	if len(p.config.Allowlist) == 0 {
-		return true
-	}
-	for _, a := range p.config.Allowlist {
-		if a == key {
-			return true
-		}
-	}
-	return false
+	return len(p.config.Allowlist) == 0 || slices.Contains(p.config.Allowlist, key)
 }

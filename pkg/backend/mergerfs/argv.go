@@ -2,7 +2,8 @@ package mergerfs
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/Ruakij/fuse-sandbox/pkg/sandbox"
@@ -83,12 +84,7 @@ func buildOptions(spec backend.MountSpec) string {
 		opts = append(opts, "ro")
 	}
 
-	keys := make([]string, 0, len(spec.Options))
-	for k := range spec.Options {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(spec.Options)) {
 		opts = append(opts, k+"="+spec.Options[k])
 	}
 	return strings.Join(opts, ",")

@@ -71,12 +71,8 @@ func (f kvFlag) Set(value string) error {
 	result := map[string]string{}
 	if value != "" {
 		for _, pair := range strings.Split(value, ",") {
-			kv := strings.SplitN(pair, "=", 2)
-			if len(kv) == 2 {
-				result[kv[0]] = kv[1]
-			} else {
-				result[kv[0]] = ""
-			}
+			key, v, _ := strings.Cut(pair, "=")
+			result[key] = v
 		}
 	}
 	*f.values = result

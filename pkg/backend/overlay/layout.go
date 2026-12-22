@@ -2,8 +2,9 @@ package overlay
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"github.com/Ruakij/union-csi-driver/pkg/backend"
 )
@@ -79,10 +80,5 @@ func (l *layout) single() string {
 
 // sortedOptions returns option keys in a stable order so mounts are reproducible.
 func (l *layout) sortedOptions() []string {
-	keys := make([]string, 0, len(l.options))
-	for k := range l.options {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	return slices.Sorted(maps.Keys(l.options))
 }

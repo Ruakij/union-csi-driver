@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -68,7 +69,7 @@ func checkSources(t *testing.T, be backend.Backend, sources []SourceVolume) {
 			t.Fatalf("accepted invalid or duplicate volume name %q", s.Name)
 		}
 		seen[s.Name] = true
-		if !containsString(modes, s.Mode) {
+		if !slices.Contains(modes, s.Mode) {
 			t.Fatalf("accepted mode %q for %s", s.Mode, be.Name())
 		}
 		if s.Mode == "RW" {
