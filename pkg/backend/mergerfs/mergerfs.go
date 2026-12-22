@@ -156,7 +156,7 @@ func (b *mergerfsBackend) Init(stateDir string) error {
 func (b *mergerfsBackend) Run(ctx context.Context) {
 	if err := b.scopes.FellBack(); err != nil {
 		klog.Warningf("mergerfs: host systemd is unreachable (%v); mergerfs daemons die with this pod and are remounted when it restarts. "+
-			"Consumers holding open file descriptors across a restart keep seeing ENOTCONN until they reopen the file", err)
+			"Running containers keep the dead mount across such a restart and see ENOTCONN until they restart", err)
 	}
 	b.sup.Run(ctx)
 }

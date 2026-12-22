@@ -24,7 +24,8 @@ around. A union volume replaces both with an ordinary pod volume.
 On top of what overlayfs and mergerfs do themselves:
 
 - **Mounts survive driver restarts, upgrades and evictions**, including the FUSE-based
-  mergerfs ones. See [Surviving restarts](#surviving-restarts).
+  mergerfs ones, which need host systemd for it. See
+  [Surviving restarts](#surviving-restarts).
 - **Most volume types as sources.** PVCs (bound to CSI, `local`, `hostPath`, `nfs`,
   `iscsi` or `fc` PVs), generic ephemeral volumes, inline CSI volumes, `emptyDir`,
   `configMap`, `secret`, `downwardAPI`, `projected`, `hostPath`, `nfs`, `iscsi` and
@@ -334,13 +335,20 @@ The usual workaround is a separate service installed on the host, such as
 [blob-csi-driver's blobfuse-proxy](https://github.com/kubernetes-sigs/blob-csi-driver/tree/master/deploy/blobfuse-proxy).
 
 Here, nothing has to be installed on the node. Union volumes stay up across a driver
-restart, upgrade or eviction:
+restart, upgrade or eviction, except mergerfs ones on nodes without host systemd:
 
-| Backend                   | Driver pod restarts                                                          | Daemon crash or OOM kill                                         |
-| ------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| overlay                   | Unaffected: a kernel mount with no process behind it.                        | No daemon.                                                       |
-| mergerfs, host systemd    | Unaffected: the daemon belongs to host systemd, not the driver pod.          | Remounted within a second; open file descriptors see `ENOTCONN`. |
-| mergerfs, no host systemd | Remounted once the driver pod is back; open file descriptors see `ENOTCONN`. | Remounted within a second; open file descriptors see `ENOTCONN`. |
+| Backend                   | Driver pod restarts                                                     | Daemon crash or OOM kill                                                |
+| ------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| overlay                   | Unaffected: a kernel mount with no process behind it.                   | No daemon.                                                              |
+| mergerfs, host systemd    | Unaffected: the daemon belongs to host systemd, not the driver pod.     | Remounted on the node within a second; running containers lose the union. |
+| mergerfs, no host systemd | Remounted on the node once it is back; running containers lose it.      | Remounted on the node within a second; running containers lose the union. |
+
+**A remount does not reach running containers.** Each container holds its own copy of
+the mount it started with, so after its daemon died every access to the union in it,
+new opens included, fails with `ENOTCONN` until the container restarts. Without host
+systemd, every driver restart or upgrade does this to each mergerfs union on the node.
+[csi-mount-healer](https://github.com/Ruakij/csi-mount-healer) finds such containers
+and swaps the remounted union into them, or restarts them.
 
 - **overlay** mounts are created in the host's mount namespace through the
   `Bidirectional` kubelet pods mount, so they live on regardless of the driver pod.
@@ -361,8 +369,8 @@ and as soon as a daemon exits, the driver remounts every mount whose daemon died
 drops records of targets kubelet has removed. It learns of exits from its own child
 processes and, with host systemd, from the daemon's scope stopping, which also covers
 daemons started by an earlier driver pod. A pass every 30s catches anything missed. The
-mount comes back at the same path, but file descriptors opened before it died keep
-returning `ENOTCONN` until the workload reopens them. The output of each daemon goes to
+mount comes back at the same path on the node, for containers started from then on. The
+output of each daemon goes to
 `<volumeID>.log` next to its state file, and the end of it is logged when a daemon fails
 to start.
 
@@ -380,8 +388,8 @@ logged. A union that does not answer within 5s, because a branch or the daemon i
 stuck, is left alone as well: the daemon is alive and may recover, and a remount would
 cut off its consumers for good. Only a mount whose daemon is gone is remounted.
 
-Surviving daemons are never restarted for an upgrade, since that would break their
-open file descriptors: they keep the previous mergerfs version until their pod is
+Surviving daemons are never restarted for an upgrade, since that would break the
+containers using them: they keep the previous mergerfs version until their pod is
 recreated.
 
 With `mergerfs.daemonLifetime=systemd`, the driver pod does not start at all on nodes

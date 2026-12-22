@@ -26,8 +26,9 @@ writable top layer.
 {{- if eq (include "union-csi-driver.wantsSystemd" .) "" }}
 {{ if eq (include "union-csi-driver.backend" .) "mergerfs" }}
 WARNING: mergerfs.daemonLifetime is "in-container". Mergerfs daemons die with the
-driver pod and are restored by the driver's reconcile loop, but consumers holding
-open file descriptors across a restart keep seeing ENOTCONN until they reopen.
+driver pod. The driver remounts the unions on the node once it is back, but running
+containers keep the dead mount: every access fails with ENOTCONN until they restart.
+csi-mount-healer (https://github.com/Ruakij/csi-mount-healer) repairs them.
 {{- end }}
 {{- end }}
 
