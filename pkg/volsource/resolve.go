@@ -30,8 +30,9 @@ func notReadyf(format string, args ...interface{}) error {
 }
 
 // SourcePath is one resolved source: the pod volume name it came from, its
-// node-local path, and whether it is CSI-backed (must be polled as a real
-// mountpoint) or a plain directory (existence is enough). Root is the
+// node-local path, and whether kubelet mounts something there, as for CSI,
+// network and tmpfs-backed volumes (CSIBased: must be polled as a real
+// mountpoint), or it is a plain directory (existence is enough). Root is the
 // containment base the path must sit under (kubelet's pod volumes dir, or the
 // host path mount dir for hostPath).
 type SourcePath struct {
@@ -171,19 +172,21 @@ func (r *Resolver) resolveOne(ctx context.Context, pod *corev1.Pod, podVolumesRo
 			Name: vol.Name,
 			Path: filepath.Join(podVolumesRoot, "kubernetes.io~empty-dir", vol.Name),
 			Root: podVolumesRoot,
+			// Memory and hugepages are mounted on the directory after it exists.
+			CSIBased: vol.EmptyDir.Medium != corev1.StorageMediumDefault,
 		}, nil
 
 	case vol.ConfigMap != nil:
 		return SourcePath{Name: vol.Name, Path: filepath.Join(podVolumesRoot, "kubernetes.io~configmap", vol.Name), Root: podVolumesRoot}, nil
 
 	case vol.Secret != nil:
-		return SourcePath{Name: vol.Name, Path: filepath.Join(podVolumesRoot, "kubernetes.io~secret", vol.Name), Root: podVolumesRoot}, nil
+		return SourcePath{Name: vol.Name, Path: filepath.Join(podVolumesRoot, "kubernetes.io~secret", vol.Name), Root: podVolumesRoot, CSIBased: true}, nil
 
 	case vol.DownwardAPI != nil:
-		return SourcePath{Name: vol.Name, Path: filepath.Join(podVolumesRoot, "kubernetes.io~downward-api", vol.Name), Root: podVolumesRoot}, nil
+		return SourcePath{Name: vol.Name, Path: filepath.Join(podVolumesRoot, "kubernetes.io~downward-api", vol.Name), Root: podVolumesRoot, CSIBased: true}, nil
 
 	case vol.Projected != nil:
-		return SourcePath{Name: vol.Name, Path: filepath.Join(podVolumesRoot, "kubernetes.io~projected", vol.Name), Root: podVolumesRoot}, nil
+		return SourcePath{Name: vol.Name, Path: filepath.Join(podVolumesRoot, "kubernetes.io~projected", vol.Name), Root: podVolumesRoot, CSIBased: true}, nil
 
 	case vol.HostPath != nil:
 		return r.hostPath(vol.Name, vol.HostPath.Path)

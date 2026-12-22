@@ -11,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/mount-utils"
 )
 
 const (
@@ -117,6 +118,34 @@ func TestResolveEmptyDir(t *testing.T) {
 	want := filepath.Join(podVolumesRoot(), "kubernetes.io~empty-dir", "cache")
 	if len(got) != 1 || got[0].Path != want || got[0].CSIBased {
 		t.Fatalf("Resolve() = %+v, want path %q CSIBased=false", got, want)
+	}
+}
+
+// Kubelet creates the directory of these volumes before it mounts the tmpfs or
+// hugetlbfs on it, so the directory alone is not ready.
+func TestTmpfsBackedVolumesAreNotReadyUntilMounted(t *testing.T) {
+	for name, source := range map[string]corev1.VolumeSource{
+		"secret":            {Secret: &corev1.SecretVolumeSource{}},
+		"downwardAPI":       {DownwardAPI: &corev1.DownwardAPIVolumeSource{}},
+		"projected":         {Projected: &corev1.ProjectedVolumeSource{}},
+		"emptyDir Memory":   {EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory}},
+		"emptyDir HugePage": {EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumHugePages}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pod := &corev1.Pod{Spec: corev1.PodSpec{Volumes: []corev1.Volume{{Name: "v", VolumeSource: source}}}}
+			r := NewResolver(fake.NewClientset(), t.TempDir(), testHostPaths, testDriverName)
+			got, err := r.resolveOne(context.Background(), pod, r.kubeletRoot, pod.Spec.Volumes[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(got.Path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			pending, err := notReady(mount.NewFakeMounter(nil), []SourcePath{got})
+			if err != nil || len(pending) != 1 {
+				t.Errorf("notReady = %v, %v for an unmounted directory, want the volume pending", pending, err)
+			}
+		})
 	}
 }
 

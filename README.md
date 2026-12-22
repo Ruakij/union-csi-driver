@@ -291,8 +291,9 @@ Only CSI ephemeral inline volumes are supported. For each union volume, kubelet 
    `hostPaths.denied`, checked again after resolving symlinks; they are looked up
    where the chart mounts those directories, under `/host`. Every resolved path must
    stay inside its root.
-4. Waits up to `publishTimeout` for each source: a real mountpoint for CSI, `local` and
-   network volumes, an existing directory for the rest. On timeout it returns a
+4. Waits up to `publishTimeout` for each source: a real mountpoint for CSI, `local`,
+   network, `secret`, `downwardAPI`, `projected` and memory or hugepage `emptyDir`
+   volumes, an existing directory for the rest. On timeout it returns a
    retryable error and kubelet tries again later.
 5. Mounts the union at the target path:
    - **overlay**: a kernel overlay mount through the `fsopen`/`fsconfig` API where
