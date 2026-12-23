@@ -7,6 +7,40 @@ entries:
       artifacthub.io/operator: "false"
       artifacthub.io/prerelease: "false"
     apiVersion: v2
+    appVersion: 0.3.6
+    created: "2026-12-23T13:23:36.077100823Z"
+    description: overlayfs and mergerfs CSI driver - unions a pod's sibling volumes
+      into one merged mount
+    digest: 3fb14d6b0fa5f936b9d0b9b2f4e53aee89d65a47959aefa7f4bb5eca6637707a
+    home: https://github.com/Ruakij/union-csi-driver
+    keywords:
+    - csi
+    - storage
+    - overlayfs
+    - overlay
+    - mergerfs
+    - fuse
+    - union
+    - unionfs
+    - merge
+    - ephemeral
+    kubeVersion: '>=1.25.0-0'
+    maintainers:
+    - name: Ruakij
+      url: https://github.com/Ruakij
+    name: union-csi-driver
+    sources:
+    - https://github.com/Ruakij/union-csi-driver
+    type: application
+    urls:
+    - https://github.com/Ruakij/union-csi-driver/releases/download/v0.3.6/union-csi-driver-0.3.6.tgz
+    version: 0.3.6
+  - annotations:
+      artifacthub.io/category: storage
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/operator: "false"
+      artifacthub.io/prerelease: "false"
+    apiVersion: v2
     appVersion: 0.3.5
     created: "2026-12-15T12:54:12.785151628Z"
     description: overlayfs and mergerfs CSI driver - unions a pod's sibling volumes
@@ -307,4 +341,4 @@ entries:
     urls:
     - https://github.com/Ruakij/union-csi-driver/releases/download/v0.1.0/union-csi-driver-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-15T12:54:12.784341299Z"
+generated: "2026-12-23T13:23:36.076521371Z"
