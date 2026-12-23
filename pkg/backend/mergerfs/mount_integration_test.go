@@ -1115,7 +1115,9 @@ func TestPublishOfALiveTargetDoesNotStackASecondMount(t *testing.T) {
 		t.Fatalf("Share: %v", err)
 	}
 
-	table, err := os.ReadFile("/proc/self/mountinfo")
+	// Not /proc/self: that is the main thread, which detachInDaemon may have left
+	// in the namespace of a daemon.
+	table, err := os.ReadFile("/proc/thread-self/mountinfo")
 	if err != nil {
 		t.Fatal(err)
 	}
